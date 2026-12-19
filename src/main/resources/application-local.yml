@@ -1,0 +1,4 @@
+# Profile for running on your own machine only. Never use this secret anywhere else.
+pocketledger:
+  jwt:
+    secret: local-development-secret-change-me-0123456789
