@@ -30,7 +30,7 @@ class JwtTokenServiceTest {
 
         assertEquals("42", jwt.subject)
         assertEquals("ada@example.com", jwt.getClaimAsString("email"))
-        assertEquals("pocketledger", jwt.issuer.toString())
+        assertEquals("pocketledger", jwt.getClaimAsString("iss"))
         assertEquals(1800, token.expiresInSeconds)
     }
 
