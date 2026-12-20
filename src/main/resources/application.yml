@@ -1,0 +1,33 @@
+spring:
+  application:
+    name: pocketledger
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/pocketledger}
+    username: ${DB_USERNAME:pocketledger}
+    password: ${DB_PASSWORD:pocketledger}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  flyway:
+    enabled: true
+  mvc:
+    problemdetails:
+      enabled: true
+
+pocketledger:
+  jwt:
+    # Must be at least 32 bytes. Supply it through the JWT_SECRET environment variable.
+    secret: ${JWT_SECRET:}
+    issuer: pocketledger
+    expiration: ${JWT_EXPIRATION:1h}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
