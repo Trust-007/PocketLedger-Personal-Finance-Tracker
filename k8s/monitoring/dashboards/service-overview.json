@@ -167,7 +167,7 @@
       "id": 3,
       "type": "stat",
       "title": "Server error share",
-      "description": "Share of API requests answered with a 5xx status.",
+      "description": "Share of API requests answered with a 5xx status. Shows - when there are no requests.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -185,7 +185,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "((sum(rate(http_server_requests_seconds_count{job=\"pocketledger\",uri!~\"/actuator.*\",outcome=\"SERVER_ERROR\"}[$__rate_interval])) or vector(0)) / (sum(rate(http_server_requests_seconds_count{job=\"pocketledger\",uri!~\"/actuator.*\"}[$__rate_interval])) > 0)) or vector(0)",
+          "expr": "((sum(rate(http_server_requests_seconds_count{job=\"pocketledger\",uri!~\"/actuator.*\",outcome=\"SERVER_ERROR\"}[$__rate_interval])) or vector(0)) / (sum(rate(http_server_requests_seconds_count{job=\"pocketledger\",uri!~\"/actuator.*\"}[$__rate_interval])) > 0))",
           "legendFormat": "Server error share",
           "instant": true,
           "range": false
@@ -303,7 +303,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 9,
+        "y": 11,
         "w": 12,
         "h": 8
       },
@@ -429,7 +429,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 9,
+        "y": 11,
         "w": 12,
         "h": 8
       },
@@ -555,7 +555,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 17,
+        "y": 19,
         "w": 24,
         "h": 8
       },
@@ -704,7 +704,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 25,
+        "y": 27,
         "w": 12,
         "h": 8
       },
@@ -767,7 +767,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 25,
+        "y": 27,
         "w": 12,
         "h": 8
       },
@@ -829,7 +829,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 33,
+        "y": 35,
         "w": 12,
         "h": 8
       },
@@ -956,7 +956,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 33,
+        "y": 35,
         "w": 12,
         "h": 8
       },
@@ -1020,7 +1020,7 @@
         "x": 0,
         "y": 4,
         "w": 24,
-        "h": 5
+        "h": 7
       },
       "targets": [
         {
