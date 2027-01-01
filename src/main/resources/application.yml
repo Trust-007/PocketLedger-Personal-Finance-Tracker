@@ -23,9 +23,17 @@ pocketledger:
     expiration: ${JWT_EXPIRATION:1h}
 
 management:
+  metrics:
+    tags:
+      application: ${spring.application.name}
+    distribution:
+      percentiles-histogram:
+        # Lets Prometheus compute latency percentiles across replicas.
+        http.server.requests: true
   endpoints:
     web:
       exposure:
+        # "prometheus" is added by the Kubernetes deployment, which serves actuator on a separate port.
         include: health,info
 
 springdoc:

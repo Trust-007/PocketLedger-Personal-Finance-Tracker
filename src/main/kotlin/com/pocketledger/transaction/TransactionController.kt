@@ -1,5 +1,6 @@
 package com.pocketledger.transaction
 
+import com.pocketledger.common.LedgerMetrics
 import com.pocketledger.common.userId
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.tags.Tag
@@ -23,7 +24,10 @@ import java.time.LocalDate
 @RestController
 @RequestMapping("/api/transactions")
 @Tag(name = "Transactions")
-class TransactionController(private val transactionService: TransactionService) {
+class TransactionController(
+    private val transactionService: TransactionService,
+    private val metrics: LedgerMetrics,
+) {
 
     @GetMapping
     @Operation(summary = "List your transactions, newest first, filtered by date range, category and type")
@@ -45,7 +49,8 @@ class TransactionController(private val transactionService: TransactionService) 
     fun create(
         @AuthenticationPrincipal jwt: Jwt,
         @Valid @RequestBody request: TransactionRequest,
-    ): TransactionResponse = transactionService.create(jwt.userId(), request)
+    ): TransactionResponse =
+        transactionService.create(jwt.userId(), request).also { metrics.transactionRecorded(it.type) }
 
     @PutMapping("/{id}")
     @Operation(summary = "Replace a transaction")

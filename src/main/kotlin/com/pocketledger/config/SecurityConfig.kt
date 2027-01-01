@@ -36,6 +36,8 @@ class SecurityConfig(private val jwtProperties: JwtProperties) {
                 authorize("/swagger-ui/**", permitAll)
                 authorize("/swagger-ui.html", permitAll)
                 authorize("/actuator/health/**", permitAll)
+                // Not exposed by default (404). The Kubernetes deployment exposes it on a cluster-internal port.
+                authorize("/actuator/prometheus", permitAll)
                 authorize("/error", permitAll)
                 authorize(anyRequest, authenticated)
             }

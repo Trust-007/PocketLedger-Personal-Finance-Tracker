@@ -1,0 +1,85 @@
+# Only the API port goes through the Service. The management port (health, metrics)
+# is reached directly on each pod by the kubelet and Prometheus.
+apiVersion: v1
+kind: Service
+metadata:
+  name: pocketledger
+  namespace: pocketledger
+spec:
+  type: NodePort
+  selector: { app: pocketledger }
+  ports:
+    - { name: http, port: 80, targetPort: http, nodePort: 30080 }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: pocketledger
+  namespace: pocketledger
+spec:
+  replicas: 2
+  selector:
+    matchLabels: { app: pocketledger }
+  template:
+    metadata:
+      labels: { app: pocketledger }
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8081"
+        prometheus.io/path: /actuator/prometheus
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile: { type: RuntimeDefault }
+      initContainers:
+        - name: wait-for-postgres
+          image: postgres:17-alpine
+          command: [sh, -c, "until pg_isready -h postgres -U pocketledger; do sleep 2; done"]
+          securityContext: &locked-down
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+      containers:
+        - name: pocketledger
+          image: pocketledger:local
+          imagePullPolicy: Never # built locally and loaded with "kind load"
+          ports:
+            - { name: http, containerPort: 8080 }
+            - { name: management, containerPort: 8081 }
+          env:
+            - { name: DB_URL, value: "jdbc:postgresql://postgres:5432/pocketledger" }
+            - { name: DB_USERNAME, value: pocketledger }
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef: { name: pocketledger-secrets, key: db-password }
+            - name: JWT_SECRET
+              valueFrom:
+                secretKeyRef: { name: pocketledger-secrets, key: jwt-secret }
+            - { name: MANAGEMENT_SERVER_PORT, value: "8081" }
+            - { name: MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE, value: "health,info,prometheus" }
+            - { name: JAVA_TOOL_OPTIONS, value: "-XX:MaxRAMPercentage=60" }
+          startupProbe:
+            httpGet: { path: /actuator/health/liveness, port: management }
+            periodSeconds: 3
+            timeoutSeconds: 3
+            failureThreshold: 60
+          livenessProbe:
+            httpGet: { path: /actuator/health/liveness, port: management }
+            periodSeconds: 10
+            timeoutSeconds: 3
+          readinessProbe:
+            httpGet: { path: /actuator/health/readiness, port: management }
+            periodSeconds: 5
+            timeoutSeconds: 3
+          resources:
+            requests: { cpu: 200m, memory: 512Mi }
+            limits: { memory: 768Mi }
+          securityContext: *locked-down
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - name: tmp
+          emptyDir: {}

@@ -12,6 +12,7 @@ Built with Kotlin 2.4, Spring Boot 4.2, Java 21, PostgreSQL 17 and Flyway, with 
 - **Filtering** - list transactions by date range, category and type.
 - **Monthly summary** - total income, total expenses, net, and a per-category breakdown with percentages.
 - **API docs** - OpenAPI spec and Swagger UI.
+- **Monitoring** - Prometheus metrics and Grafana dashboards, deployed to a local Kubernetes cluster.
 - **Tests** - unit tests (MockK) and integration tests against a real PostgreSQL (Testcontainers).
 
 ## Running it
@@ -44,6 +45,32 @@ docker compose up -d db
 $env:SPRING_PROFILES_ACTIVE = "local"; .\gradlew.bat bootRun
 ```
 
+### On a local Kubernetes cluster (with Prometheus and Grafana)
+
+Needs Docker, `kubectl` (included in Docker Desktop) and [kind](https://kind.sigs.k8s.io/) (`winget install Kubernetes.kind`).
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\deploy-local.ps1
+```
+
+The script creates a kind cluster named `pocketledger`, builds and loads the image, generates random secrets inside the
+cluster and applies everything in `k8s/`. Run it again to roll out code or manifest changes; data and secrets are kept.
+
+| What | Address |
+|---|---|
+| API / Swagger UI | http://localhost:8090/swagger-ui.html |
+| Grafana (user `admin`) | http://localhost:3001 |
+| Prometheus | http://localhost:9090 |
+
+These ports are only reachable from your own computer. To show the generated Grafana password:
+
+```powershell
+$p = kubectl --context kind-pocketledger -n monitoring get secret grafana-admin -o jsonpath='{.data.password}'
+[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($p))
+```
+
+To delete the cluster **and all data in it**: `kind delete cluster --name pocketledger`
+
 ### Configuration
 
 | Environment variable | Default | Meaning |
@@ -64,6 +91,18 @@ Docker must be running: the integration tests start a PostgreSQL container with 
 Test reports are written to `build/reports/tests/test/index.html`.
 
 CI (`.github/workflows/ci.yml`) runs the same build on every push to `main` and every pull request.
+
+## Monitoring
+
+In Kubernetes the app serves health checks and Prometheus metrics on a separate port (8081) that only the cluster can reach.
+Everywhere else `/actuator/prometheus` is switched off.
+
+Grafana loads two dashboards, from `k8s/monitoring/dashboards/`:
+
+- **Service overview** - healthy pods, request rate, errors, response times, slowest endpoints, CPU, memory, database connections.
+- **Business activity** - new accounts, transactions recorded, and successful and failed logins.
+
+The business metrics are event counts only. Amounts, emails and user ids are never exported.
 
 ## API
 
@@ -122,6 +161,8 @@ src/main/kotlin/com/pocketledger/
   config/        security, JWT, OpenAPI, clock
   common/        exceptions and error responses
 src/main/resources/db/migration/   Flyway SQL migrations
+k8s/                              Kubernetes manifests, Prometheus config, Grafana dashboards
+scripts/deploy-local.ps1          deploys it all to a local kind cluster
 ```
 
 ## License
