@@ -1,0 +1,29 @@
+# Secrets are not here: scripts/deploy-local.ps1 generates them in the cluster.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - namespaces.yaml
+  - app/postgres.yaml
+  - app/pocketledger.yaml
+  - monitoring/prometheus.yaml
+  - monitoring/kube-state-metrics.yaml
+  - monitoring/grafana.yaml
+
+# Generated names include a content hash, so changing a file rolls out the pods that use it.
+configMapGenerator:
+  - name: prometheus-config
+    namespace: monitoring
+    files:
+      - monitoring/prometheus.yml
+      - monitoring/alerts.yml
+  - name: grafana-provisioning
+    namespace: monitoring
+    files:
+      - monitoring/datasource.yml
+      - monitoring/dashboard-provider.yml
+  - name: grafana-dashboards
+    namespace: monitoring
+    files:
+      - monitoring/dashboards/service-overview.json
+      - monitoring/dashboards/business-activity.json

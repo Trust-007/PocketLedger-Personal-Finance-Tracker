@@ -1,5 +1,9 @@
 # PocketLedger - Personal Finance Tracker
 
+[![CI](https://github.com/Trust-007/PocketLedger-Personal-Finance-Tracker/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Trust-007/PocketLedger-Personal-Finance-Tracker/actions/workflows/ci.yml)
+
+**[Try the live API in Swagger UI](https://pocketledger-personal-finance-tracker.onrender.com/swagger-ui/index.html)** (hosted on Render; the first visit can take a minute or two while it wakes up)
+
 A backend service that allows users to record transactions, categorize expenses, and monitor their spending.
 
 Built with Kotlin 2.4, Spring Boot 4.2, Java 21, PostgreSQL 17 and Flyway, with JWT bearer-token authentication.
@@ -12,9 +16,101 @@ Built with Kotlin 2.4, Spring Boot 4.2, Java 21, PostgreSQL 17 and Flyway, with 
 - **Filtering** - list transactions by date range, category and type.
 - **Monthly summary** - total income, total expenses, net, and a per-category breakdown with percentages.
 - **API docs** - OpenAPI spec and Swagger UI.
+- **Monitoring** - Prometheus metrics and alerts, and [Grafana dashboards](#kubernetes-and-monitoring), on a local Kubernetes cluster.
 - **Tests** - unit tests (MockK) and integration tests against a real PostgreSQL (Testcontainers).
 
+## Kubernetes and monitoring
+
+The app runs on a local Kubernetes cluster with Prometheus collecting its metrics, Grafana showing them and alert rules
+watching for failures. Everything is in [`k8s/`](k8s): plain manifests, no Helm.
+
+```mermaid
+flowchart LR
+    user([API client]) --> api
+    subgraph app["namespace: pocketledger"]
+        api["PocketLedger<br/>2 pods"] --> db[("PostgreSQL<br/>persistent volume")]
+    end
+    subgraph mon["namespace: monitoring"]
+        prom["Prometheus<br/>metrics and alert rules"] --> graf["Grafana<br/>2 dashboards"]
+        ksm["kube-state-metrics"] --> prom
+    end
+    api -- "metrics, port 8081" --> prom
+    app -. "pod status" .-> ksm
+```
+
+(Arrows show the direction data flows.)
+
+### What the dashboards show
+
+These screenshots are from the local cluster, with generated traffic.
+
+**[Service overview](k8s/monitoring/dashboards/service-overview.json)** answers "is the API up, fast and error-free?": healthy pods,
+firing alerts, requests by result, response time percentiles, the busiest endpoints, and CPU, memory and database connections.
+
+![Service overview dashboard: two healthy pods, request rate, response times and per-endpoint table](docs/images/service-overview.png)
+
+**[Business activity](k8s/monitoring/dashboards/business-activity.json)** answers "is it being used?": new accounts, transactions
+recorded, and successful and failed logins. These are event counts only; amounts, emails and user ids are never exported as metrics.
+
+![Business activity dashboard: new accounts, transactions by type and logins over time](docs/images/business-activity.png)
+
+**During an outage.** Here Postgres was stopped and both app pods were taken down on purpose to test the alerts:
+
+![Service overview during a test outage: no healthy pods, server errors and five firing alerts](docs/images/outage-alerts.png)
+
+### Deploy it to a local cluster
+
+Needs Docker, `kubectl` (included in Docker Desktop) and [kind](https://kind.sigs.k8s.io/) (`winget install Kubernetes.kind`).
+On Windows, from the repository folder:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\deploy-local.ps1
+```
+
+[The script](scripts/deploy-local.ps1) creates a kind cluster named `pocketledger`, builds and loads the image, generates random
+secrets inside the cluster and applies everything in `k8s/`. Run it again to roll out changes; data and secrets are kept.
+
+| What | Address (only reachable from your computer) |
+|---|---|
+| API / Swagger UI | http://localhost:8090/swagger-ui.html |
+| Grafana (user `admin`) | http://localhost:3001 |
+| Prometheus | http://localhost:9090 |
+
+To show the generated Grafana password:
+
+```powershell
+$p = kubectl --context kind-pocketledger -n monitoring get secret grafana-admin -o jsonpath='{.data.password}'
+[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($p))
+```
+
+To delete the cluster **and all data in it**: `kind delete cluster --name pocketledger`
+
+### Alerts
+
+Prometheus checks the rules in [`alerts.yml`](k8s/monitoring/alerts.yml) every 15 seconds:
+
+| Alert | Severity | Fires when |
+|---|---|---|
+| `HighServerErrorRate` | critical | Over 5% of API requests (and at least 5) got a 5xx response in the last 5 minutes, for 1 minute |
+| `PocketLedgerDown` | critical | No app pod has been reachable for 1 minute |
+| `PostgresDown` | critical | The database pod has not been ready for 1 minute |
+| `PodsMissing` | warning | The app or a monitoring tool has had fewer pods than it should for 2 minutes |
+| `PodRestarted` | warning | A container restarted in the last 15 minutes |
+| `PodMetricsMissing` | warning | The source of the pod alerts (kube-state-metrics) has been unreachable for 2 minutes |
+
+See them at http://localhost:9090/alerts or in the "Firing alerts" panel of the service overview dashboard.
+They are not sent anywhere yet: email or chat notifications need Alertmanager, which is not set up.
+If Prometheus itself is down, nothing can alert.
+
+The rules have [tests](k8s/monitoring/alerts.test.yml), which CI runs too. In PowerShell:
+
+```powershell
+docker run --rm -v "${PWD}/k8s/monitoring:/work:ro" -w /work --entrypoint promtool prom/prometheus:v3.17.0 test rules alerts.test.yml
+```
+
 ## Running it
+
+To run it with Kubernetes and monitoring, see [Deploy it to a local cluster](#deploy-it-to-a-local-cluster).
 
 ### With Docker Compose (app and database)
 
@@ -122,6 +218,8 @@ src/main/kotlin/com/pocketledger/
   config/        security, JWT, OpenAPI, clock
   common/        exceptions and error responses
 src/main/resources/db/migration/   Flyway SQL migrations
+k8s/                              Kubernetes manifests, Prometheus config, Grafana dashboards
+scripts/deploy-local.ps1          deploys it all to a local kind cluster
 ```
 
 ## License

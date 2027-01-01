@@ -15,4 +15,9 @@ class OpenApiIntegrationTest : IntegrationTest() {
         }
         mockMvc.get("/actuator/health").andExpect { status { isOk() } }
     }
+
+    @Test
+    fun `the Prometheus endpoint is not exposed by default`() {
+        mockMvc.get("/actuator/prometheus").andExpect { status { isNotFound() } }
+    }
 }

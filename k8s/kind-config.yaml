@@ -1,0 +1,10 @@
+# Local cluster. The ports are reachable from this computer only (127.0.0.1).
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+name: pocketledger
+nodes:
+  - role: control-plane
+    extraPortMappings:
+      - { listenAddress: "127.0.0.1", hostPort: 8090, containerPort: 30080 } # PocketLedger API
+      - { listenAddress: "127.0.0.1", hostPort: 3001, containerPort: 30300 } # Grafana
+      - { listenAddress: "127.0.0.1", hostPort: 9090, containerPort: 30900 } # Prometheus

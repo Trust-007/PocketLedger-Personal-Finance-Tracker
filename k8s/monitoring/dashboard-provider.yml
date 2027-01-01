@@ -1,0 +1,9 @@
+apiVersion: 1
+providers:
+  - name: pocketledger
+    folder: PocketLedger
+    type: file
+    # The JSON files in k8s/monitoring/dashboards are the source of truth.
+    allowUiUpdates: false
+    options:
+      path: /var/lib/grafana/dashboards
