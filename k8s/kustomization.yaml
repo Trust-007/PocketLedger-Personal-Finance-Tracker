@@ -7,13 +7,16 @@ resources:
   - app/postgres.yaml
   - app/pocketledger.yaml
   - monitoring/prometheus.yaml
+  - monitoring/kube-state-metrics.yaml
   - monitoring/grafana.yaml
 
 # Generated names include a content hash, so changing a file rolls out the pods that use it.
 configMapGenerator:
   - name: prometheus-config
     namespace: monitoring
-    files: [monitoring/prometheus.yml]
+    files:
+      - monitoring/prometheus.yml
+      - monitoring/alerts.yml
   - name: grafana-provisioning
     namespace: monitoring
     files:

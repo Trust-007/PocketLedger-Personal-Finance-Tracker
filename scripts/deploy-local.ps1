@@ -74,7 +74,8 @@ if ($redeploy) {
     Assert-Success "Restarting the app"
 }
 foreach ($target in @("pocketledger statefulset/postgres", "pocketledger deployment/pocketledger",
-                      "monitoring deployment/prometheus", "monitoring deployment/grafana")) {
+                      "monitoring deployment/kube-state-metrics", "monitoring deployment/prometheus",
+                      "monitoring deployment/grafana")) {
     $namespace, $resource = $target -split " "
     kubectl --context $context -n $namespace rollout status $resource --timeout=300s
     Assert-Success "Waiting for $resource"

@@ -2,6 +2,8 @@ global:
   scrape_interval: 15s
   evaluation_interval: 15s
 
+rule_files: [alerts.yml]
+
 scrape_configs:
   # Every PocketLedger pod annotated with prometheus.io/scrape: "true".
   - job_name: pocketledger
@@ -25,6 +27,12 @@ scrape_configs:
         target_label: __metrics_path__
       - source_labels: [__meta_kubernetes_pod_name]
         target_label: pod
+
+  # State of pods and deployments, for the alerts.
+  - job_name: kube-state-metrics
+    honor_labels: true # keep the namespace and pod each metric is about
+    static_configs:
+      - targets: ["kube-state-metrics:8080"]
 
   - job_name: prometheus
     static_configs:

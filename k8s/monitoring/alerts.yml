@@ -1,0 +1,59 @@
+# Alert rules. Tests are in alerts.test.yml; see "Alerts" in the README for how to run them.
+groups:
+  - name: errors
+    rules:
+      - alert: HighServerErrorRate
+        # The second condition keeps one or two failures on a quiet system from alerting.
+        expr: |
+          sum(rate(http_server_requests_seconds_count{job="pocketledger", uri!~"/actuator.*", outcome="SERVER_ERROR"}[5m]))
+            / sum(rate(http_server_requests_seconds_count{job="pocketledger", uri!~"/actuator.*"}[5m])) > 0.05
+          and
+          sum(increase(http_server_requests_seconds_count{job="pocketledger", uri!~"/actuator.*", outcome="SERVER_ERROR"}[5m])) >= 5
+        for: 1m
+        labels: { severity: critical }
+        annotations:
+          summary: "{{ $value | humanizePercentage }} of API requests are failing with a server error"
+          description: "Over 5% of requests in the last 5 minutes got a 5xx response. Check the app logs and that Postgres is up."
+
+  - name: pods
+    rules:
+      - alert: PocketLedgerDown
+        expr: (sum(up{job="pocketledger"}) or vector(0)) == 0
+        for: 1m
+        labels: { severity: critical }
+        annotations:
+          summary: "PocketLedger is down"
+          description: "Prometheus cannot reach any PocketLedger pod."
+
+      - alert: PostgresDown
+        expr: kube_statefulset_status_replicas_ready{namespace="pocketledger", statefulset="postgres"} == 0
+        for: 1m
+        labels: { severity: critical }
+        annotations:
+          summary: "Postgres is down"
+          description: "The database pod is not ready, so almost every API request will fail."
+
+      - alert: PodsMissing
+        # A normal rollout keeps all replicas available, so this stays quiet during a deploy.
+        expr: kube_deployment_spec_replicas - kube_deployment_status_replicas_available > 0
+        for: 2m
+        labels: { severity: warning }
+        annotations:
+          summary: "{{ $labels.deployment }} is missing {{ $value }} pod(s)"
+          description: "Fewer {{ $labels.deployment }} pods are available in {{ $labels.namespace }} than the deployment asks for."
+
+      - alert: PodRestarted
+        expr: increase(kube_pod_container_status_restarts_total[15m]) > 0
+        labels: { severity: warning }
+        annotations:
+          summary: "{{ $labels.pod }} restarted"
+          description: "Container {{ $labels.container }} crashed, ran out of memory or failed its liveness check in the last 15 minutes."
+
+      - alert: PodMetricsMissing
+        # Without kube-state-metrics, the three alerts above it cannot fire.
+        expr: absent(up{job="kube-state-metrics"} == 1)
+        for: 2m
+        labels: { severity: warning }
+        annotations:
+          summary: "Pod monitoring is not working"
+          description: "kube-state-metrics is unreachable, so PostgresDown, PodsMissing and PodRestarted cannot fire."

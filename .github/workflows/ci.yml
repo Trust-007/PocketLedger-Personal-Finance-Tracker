@@ -32,3 +32,13 @@ jobs:
         with:
           name: test-reports
           path: build/reports/tests/
+
+  alerts:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check Prometheus config and test alert rules
+        run: |
+          docker run --rm -v "$PWD/k8s/monitoring:/work:ro" -w /work --entrypoint sh prom/prometheus:v3.17.0 \
+            -c "promtool check config prometheus.yml && promtool test rules alerts.test.yml"

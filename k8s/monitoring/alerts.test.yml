@@ -1,0 +1,104 @@
+rule_files: [alerts.yml]
+evaluation_interval: 15s
+
+tests:
+  - name: a healthy system raises nothing
+    interval: 15s
+    input_series:
+      - { series: 'up{job="pocketledger", pod="a"}', values: '1x60' }
+      - { series: 'up{job="kube-state-metrics"}', values: '1x60' }
+      - { series: 'http_server_requests_seconds_count{job="pocketledger", uri="/api/transactions", outcome="SUCCESS"}', values: '0+10x60' }
+      - { series: 'http_server_requests_seconds_count{job="pocketledger", uri="/api/auth/login", outcome="CLIENT_ERROR"}', values: '0+10x60' }
+      - { series: 'kube_statefulset_status_replicas_ready{namespace="pocketledger", statefulset="postgres"}', values: '1x60' }
+      - { series: 'kube_deployment_spec_replicas{namespace="pocketledger", deployment="pocketledger"}', values: '2x60' }
+      - { series: 'kube_deployment_status_replicas_available{namespace="pocketledger", deployment="pocketledger"}', values: '2x60' }
+      - { series: 'kube_pod_container_status_restarts_total{namespace="pocketledger", pod="a", container="pocketledger"}', values: '3x60' }
+    promql_expr_test:
+      - { expr: 'count(ALERTS)', eval_time: 10m, exp_samples: [] }
+
+  - name: a 10% server error rate alerts
+    interval: 15s
+    input_series:
+      - { series: 'http_server_requests_seconds_count{job="pocketledger", uri="/api/transactions", outcome="SUCCESS"}', values: '0+9x60' }
+      - { series: 'http_server_requests_seconds_count{job="pocketledger", uri="/api/transactions", outcome="SERVER_ERROR"}', values: '0+1x60' }
+    promql_expr_test:
+      - expr: 'count(ALERTS{alertname="HighServerErrorRate", alertstate="firing", severity="critical"})'
+        eval_time: 6m
+        exp_samples: [{ labels: '{}', value: 1 }]
+
+  - name: a single failed request on a quiet system does not alert
+    interval: 15s
+    input_series:
+      - { series: 'http_server_requests_seconds_count{job="pocketledger", uri="/api/transactions", outcome="SERVER_ERROR"}', values: '0x8 1x52' }
+    promql_expr_test:
+      - { expr: 'count(ALERTS{alertname="HighServerErrorRate"})', eval_time: 4m, exp_samples: [] }
+
+  - name: failing health checks are not API errors
+    interval: 15s
+    input_series:
+      - { series: 'http_server_requests_seconds_count{job="pocketledger", uri="/actuator/health/{*path}", outcome="SERVER_ERROR"}', values: '0+5x60' }
+    promql_expr_test:
+      - { expr: 'count(ALERTS{alertname="HighServerErrorRate"})', eval_time: 6m, exp_samples: [] }
+
+  - name: every app pod unreachable
+    interval: 15s
+    input_series:
+      - { series: 'up{job="pocketledger", pod="a"}', values: '1x8 0x40' }
+    alert_rule_test:
+      - { alertname: PocketLedgerDown, eval_time: 2m30s, exp_alerts: [] } # still pending
+      - alertname: PocketLedgerDown
+        eval_time: 4m
+        exp_alerts:
+          - exp_labels: { severity: critical }
+            exp_annotations: { summary: PocketLedger is down, description: Prometheus cannot reach any PocketLedger pod. }
+
+  - name: every app pod gone, so there is no up series at all
+    interval: 15s
+    input_series:
+      - { series: 'up{job="pocketledger", pod="a"}', values: '1x8 stale' }
+    promql_expr_test:
+      - expr: 'count(ALERTS{alertname="PocketLedgerDown", alertstate="firing"})'
+        eval_time: 4m
+        exp_samples: [{ labels: '{}', value: 1 }]
+
+  - name: Postgres down
+    interval: 15s
+    input_series:
+      - { series: 'kube_statefulset_status_replicas_ready{namespace="pocketledger", statefulset="postgres"}', values: '1x8 0x40' }
+    promql_expr_test:
+      - expr: 'count(ALERTS{alertname="PostgresDown", alertstate="firing", severity="critical"})'
+        eval_time: 4m
+        exp_samples: [{ labels: '{}', value: 1 }]
+
+  - name: one of two app pods missing
+    interval: 15s
+    input_series:
+      - { series: 'kube_deployment_spec_replicas{namespace="pocketledger", deployment="pocketledger"}', values: '2x60' }
+      - { series: 'kube_deployment_status_replicas_available{namespace="pocketledger", deployment="pocketledger"}', values: '2x8 1x52' }
+    alert_rule_test:
+      - alertname: PodsMissing
+        eval_time: 5m
+        exp_alerts:
+          - exp_labels: { severity: warning, namespace: pocketledger, deployment: pocketledger }
+            exp_annotations:
+              summary: pocketledger is missing 1 pod(s)
+              description: Fewer pocketledger pods are available in pocketledger than the deployment asks for.
+
+  - name: a restart alerts at once and clears after 15 minutes
+    interval: 15s
+    input_series:
+      - { series: 'kube_pod_container_status_restarts_total{namespace="pocketledger", pod="a", container="pocketledger"}', values: '0x8 1x120' }
+    promql_expr_test:
+      - expr: 'count(ALERTS{alertname="PodRestarted", alertstate="firing"})'
+        eval_time: 3m
+        exp_samples: [{ labels: '{}', value: 1 }]
+      - { expr: 'count(ALERTS{alertname="PodRestarted"})', eval_time: 20m, exp_samples: [] }
+
+  - name: kube-state-metrics unreachable
+    interval: 15s
+    input_series:
+      - { series: 'up{job="kube-state-metrics"}', values: '1x8 0x40' }
+    promql_expr_test:
+      - expr: 'count(ALERTS{alertname="PodMetricsMissing", alertstate="firing"})'
+        eval_time: 5m
+        exp_samples: [{ labels: '{}', value: 1 }]

@@ -12,7 +12,7 @@ Built with Kotlin 2.4, Spring Boot 4.2, Java 21, PostgreSQL 17 and Flyway, with 
 - **Filtering** - list transactions by date range, category and type.
 - **Monthly summary** - total income, total expenses, net, and a per-category breakdown with percentages.
 - **API docs** - OpenAPI spec and Swagger UI.
-- **Monitoring** - Prometheus metrics and Grafana dashboards, deployed to a local Kubernetes cluster.
+- **Monitoring** - Prometheus metrics and alerts and Grafana dashboards, deployed to a local Kubernetes cluster.
 - **Tests** - unit tests (MockK) and integration tests against a real PostgreSQL (Testcontainers).
 
 ## Running it
@@ -99,10 +99,33 @@ Everywhere else `/actuator/prometheus` is switched off.
 
 Grafana loads two dashboards, from `k8s/monitoring/dashboards/`:
 
-- **Service overview** - healthy pods, request rate, errors, response times, slowest endpoints, CPU, memory, database connections.
+- **Service overview** - firing alerts, healthy pods, request rate, errors, response times, slowest endpoints, CPU, memory, database connections.
 - **Business activity** - new accounts, transactions recorded, and successful and failed logins.
 
 The business metrics are event counts only. Amounts, emails and user ids are never exported.
+
+### Alerts
+
+Prometheus checks the rules in `k8s/monitoring/alerts.yml` every 15 seconds:
+
+| Alert | Severity | Fires when |
+|---|---|---|
+| `HighServerErrorRate` | critical | Over 5% of API requests (and at least 5) got a 5xx response in the last 5 minutes, for 1 minute |
+| `PocketLedgerDown` | critical | No app pod has been reachable for 1 minute |
+| `PostgresDown` | critical | The database pod has not been ready for 1 minute |
+| `PodsMissing` | warning | The app or a monitoring tool has had fewer pods than it should for 2 minutes |
+| `PodRestarted` | warning | A container restarted in the last 15 minutes |
+| `PodMetricsMissing` | warning | The source of the pod alerts (kube-state-metrics) has been unreachable for 2 minutes |
+
+See them at http://localhost:9090/alerts or in the "Firing alerts" panel of the service overview dashboard.
+They are not sent anywhere yet: email or chat notifications need Alertmanager, which is not set up.
+If Prometheus itself is down, nothing can alert.
+
+The rules have tests, which CI runs too. In PowerShell:
+
+```powershell
+docker run --rm -v "${PWD}/k8s/monitoring:/work:ro" -w /work --entrypoint promtool prom/prometheus:v3.17.0 test rules alerts.test.yml
+```
 
 ## API
 
